@@ -1,0 +1,33 @@
+{
+  "name": "비즈니스파트너 (화재보험)",
+  "short_name": "비즈니스파트너",
+  "description": "업종별 맞춤 화재·배상책임 종합보험 안내 및 보험료·만기환급금 시뮬레이터",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0F3A68",
+  "background_color": "#F8FAFC",
+  "categories": ["finance", "business", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
