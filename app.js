@@ -5,6 +5,10 @@ const STORAGE_KEYS = {
   consults: 'bp_fire_consult_history_v1'
 };
 
+// Google Apps Script 웹 앱 연동 주소 (구글 시트 기록 + 담당자 이메일 알림)
+const CONSULT_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycbwlSs_ah6WEdedNHv_PixVQ_q7shqVcfc1oasFoDDBMIlNmPmZAfaArogIcTgqMB7gGfQ/exec';
+
 // ===== App State =====
 const state = {
   activeView: 'home',
@@ -596,7 +600,7 @@ function renderSavedViews() {
                 <strong style="font-size:16px;color:var(--brand-navy);">${escapeHTML(c.planName)}</strong>
                 <div class="saved-meta-line">${escapeHTML(c.createdAt)}</div>
               </div>
-              <span class="status-chip">접수 완료</span>
+              <span class="status-chip">${c.synced === false ? '기기 저장 (전송 대기)' : '접수 완료'}</span>
             </div>
             <div style="font-size:13.5px;color:var(--text-primary);">
               <strong>신청자:</strong> ${escapeHTML(c.name)} (${escapeHTML(c.phone)})
@@ -900,10 +904,13 @@ function bindEvents() {
     e.target.value = formatKoreanPhone(e.target.value);
   });
 
-  // Consult form submit
-  document.getElementById('consult-form').addEventListener('submit', (e) => {
+  // Consult form submit (구글 시트 + 이메일 알림 전송 & 로컬 기록 저장)
+  document.getElementById('consult-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const successBanner = document.getElementById('consult-success');
+
     const name = form.name.value.trim();
     const phone = form.phone.value.trim();
     const memo = form.memo.value.trim();
@@ -918,6 +925,47 @@ function bindEvents() {
         } / 월 ${formatKRW(q.totalMonthly)} / 환급 ${formatKRW(q.expectedRefund)}`
       : '';
 
+    const planExtras = [quoteSummary, memo ? `메모: ${memo}` : ''].filter(Boolean).join(' / ');
+    const payload = {
+      plan: planExtras ? `${planLabel} [${planExtras}]` : planLabel,
+      planBase: planLabel,
+      name,
+      phone,
+      memo,
+      quoteSummary
+    };
+
+    const origBtnText = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = '담당자에게 전송 중...';
+    successBanner.classList.add('hidden');
+
+    let synced = false;
+    try {
+      const response = await fetch(CONSULT_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+        redirect: 'follow'
+      });
+      if (response.ok || response.type === 'opaque') {
+        synced = true;
+        try {
+          const resultData = await response.json();
+          if (resultData && resultData.result === 'error') {
+            synced = false;
+          }
+        } catch {
+          // Non-JSON or opaque response is still treated as delivered
+        }
+      }
+    } catch {
+      synced = false;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = origBtnText;
+    }
+
     state.consultHistory.unshift({
       id: 'c_' + Date.now(),
       createdAt: new Date().toLocaleString('ko-KR'),
@@ -925,12 +973,16 @@ function bindEvents() {
       name,
       phone,
       memo,
-      quoteSummary
+      quoteSummary,
+      synced
     });
     persistStorage();
 
-    document.getElementById('consult-success').classList.remove('hidden');
-    showToast('상담 신청이 접수되었습니다!');
+    successBanner.textContent = synced
+      ? '상담 요청이 담당자에게 정상 접수되었습니다. 곧 연락드리겠습니다!'
+      : '네트워크 연결이 원활하지 않아 기기에 먼저 저장되었습니다. 잠시 후 다시 시도해 주세요.';
+    successBanner.classList.remove('hidden');
+    showToast(synced ? '상담 신청이 정상 접수되었습니다!' : '오프라인 상태: 기기에 임시 저장되었습니다.');
 
     setTimeout(() => {
       closeModal('consult-modal');
@@ -938,7 +990,7 @@ function bindEvents() {
       if (state.activeView === 'saved') {
         renderSavedViews();
       }
-    }, 1300);
+    }, 1500);
   });
 
   // Escape closes modals

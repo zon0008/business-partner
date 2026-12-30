@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bp-fire-pwa-v1';
+const CACHE_NAME = 'bp-fire-pwa-v2';
 const ASSETS = [
   './',
   './index.html',
